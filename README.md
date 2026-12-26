@@ -10,6 +10,7 @@ Conector de Odoo para el ecosistema Nexo. Sirve para que un comercio que ya usa 
 |---|---|---|
 | `nexo_core` | Credenciales, cliente HTTP, errores, diagnóstico | — |
 | `nexo_b2b` | Catálogo y compras de NexoB2B | `nexo_core` |
+| `nexo_mayorista` | El mayorista maneja desde Odoo sus productos, precio, stock y órdenes de NexoB2B | `nexo_core` |
 
 ## Versiones soportadas
 Una rama por versión de Odoo. `main` tiene solo la documentación general.

@@ -7,7 +7,7 @@ Actualizado al 25/12/2026. Se lee al empezar cada tarea y se actualiza al termin
 |---|---|
 | `nexo_core`: cliente HTTP, errores, sesión (token), registro y diagnóstico | PARCIAL: instalado y con tests pasando en una base de prueba; sin API real |
 | `nexo_b2b`: Ajustes, login, catálogo (OWL), «Agregar», mapeos | PARCIAL: instalado y con tests pasando en una base de prueba; pantallas vistas en el navegador; sin API real |
-| Tests con respuestas simuladas | IMPLEMENTADO: `nexo_core`, `nexo_b2b`, `nexo_pos`, `nexo_tienda` y `nexo_clubpay`, **0 fallas** (24/11/2026, base `nexo_test_ci`: 71 casos en una corrida de `nexo_core`, `nexo_pos`, `nexo_tienda` y `nexo_clubpay`) |
+| Tests con respuestas simuladas | IMPLEMENTADO: `nexo_core`, `nexo_b2b`, `nexo_pos`, `nexo_tienda` y `nexo_clubpay`, **0 fallas** (24/11/2026, base `nexo_test_ci`: 71 casos en una corrida de `nexo_core`, `nexo_pos`, `nexo_tienda` y `nexo_clubpay`; el 25/12/2026, 179 casos con `nexo_b2b` y `nexo_mayorista`) |
 | Login y búsqueda contra la API real de NexoB2B (`https://nexob2b.app`) | IMPLEMENTADO: probado por German con Jure Hnos SRL (dueño), 3879 productos |
 | «Agregar» contra la API real | IMPLEMENTADO: probado por German el 23/11/2026 con «Accesorios Lona Pelopincho 1130» (Rivera Hogar) |
 | Compras vía NexoB2B (pedido de compra → orden, estado y avisos) | PARCIAL: envío real y confirmación probados (ORD-00055); faltan armado, transporte, entrega y recepción |
@@ -16,7 +16,7 @@ Actualizado al 25/12/2026. Se lee al empezar cada tarea y se actualiza al termin
 | Descuento de ClubPay en la caja y en Ventas (`nexo_clubpay`) | PARCIAL: probado con el simulador y **con la clave real de Jure, cargada por German, que confirmó el circuito** (24/11/2026) |
 | Mercado Pago a través de ClubPay (`nexo_clubpay`, DEC-024) | PARCIAL: caja y portal probados en navegador **solo con el simulador**; **sin un cobro real de Mercado Pago** |
 | Libreta del cliente en ClubPay (`nexo_clubpay`, DEC-025) | PARCIAL: instalada en `nexo_test_ci` el 24/11/2026, 15 tests pasando; **sin probar en el navegador ni contra ClubPay real**. Los pagos desde la app llegan por `GET /pos/account/payments`: **ClubPay la confirmó y sale en su próximo despliegue**; hasta entonces da 404 |
-| Mayorista de NexoB2B con Odoo (`nexo_mayorista`) | PROPUESTO: `PROPUESTA-mayorista-en-odoo.md` (25/12/2026), sin código. Pedido a NexoB2B escrito en `PARA-NEXOB2B_de-NEXO-ODOO_api-de-mayorista.md` |
+| Mayorista de NexoB2B con Odoo (`nexo_mayorista`) | Las tres etapas (precio y stock, órdenes y factura, productos nuevos) PARCIALES: 52 tests, 0 fallas, y pantallas vistas, **solo con NexoB2B simulado**. Diseño en `PROPUESTA-mayorista-en-odoo.md`. Pedido a NexoB2B escrito en `PARA-NEXOB2B_de-NEXO-ODOO_api-de-mayorista.md` |
 | Acceso al Odoo 20 de Linware | IMPLEMENTADO (SSH con llave, lectura sin `sudo`) |
 | Base de prueba en Odoo 20 | PENDIENTE DE VALIDAR (todavía no existe) |
 | Acceso a la API de NexoB2B | IMPLEMENTADO: host `https://nexob2b.app`; la clave y el usuario los carga German en Ajustes de la base de prueba |
@@ -47,6 +47,41 @@ Actualizado al 25/12/2026. Se lee al empezar cada tarea y se actualiza al termin
   - El mapeo de alícuotas recordado para 21 %.
 - Una base con `l10n_ar`, que es donde aparecen los impuestos reales.
 - La descarga del diagnóstico desde la interfaz.
+
+## Mayorista en NexoB2B, etapa 1 (`nexo_mayorista`, 25/12/2026)
+**IMPLEMENTADO, probado solo con NexoB2B simulado** (22 tests, y a mano en el navegador contra un simulador HTTP):
+- Ajustes → Mayorista NexoB2B: sesión, clave de API (se comprueba que sea del mismo mayorista), depósito, margen, lista de precios y «Mandar precio y stock», que viene **apagado**.
+- Ventas → Productos → Presentaciones en NexoB2B: «Leer catálogo» propone el producto de cada presentación; una persona confirma. Un precio muy distinto se marca en rojo y no se confirma en grupo.
+- Precio sin IVA y stock libre, por presentación, cada 5 minutos y solo si cambió.
+- Una presentación que NexoB2B no puede distinguir por EAN no se manda. «Poner SKU en NexoB2B» lo resuelve.
+
+**No se probó:** nada contra la API real. Solo se vio que `https://nexob2b.app/api/v1/mayorista/ordenes` responde 401 sin clave.
+
+**Mientras «Recibir órdenes» esté apagado:** las órdenes se atienden en el portal. Si se confirma una ahí y no se registra la salida en Odoo, el próximo movimiento de ese producto vuelve a mandar el stock de Odoo y repone lo vendido.
+
+## Mayorista en NexoB2B, etapa 2: órdenes (`nexo_mayorista`, 25/12/2026)
+**IMPLEMENTADO, probado solo con NexoB2B simulado** (22 tests más). En el navegador se recorrió: orden nueva, confirmar, marcar lista, despachar con guía y seguimiento, marcar entregada, renglón sin vincular y devolver con mensaje.
+- Ajustes → Mayorista NexoB2B → «Recibir órdenes de NexoB2B», **apagado** por defecto. Al prenderlo entran las nuevas; las que ya estaban en marcha se terminan en el portal.
+- Ventas → Órdenes → Órdenes de NexoB2B. Cada orden es un presupuesto con los precios de NexoB2B. El cliente se busca por su id de NexoB2B o por CUIT, y se crea si falta.
+- Confirmar, Devolver y Cancelar van al momento y son todo o nada, de a una orden. Empezar a preparar, Marcar lista (pide bultos) y Validar la entrega se avisan, y si no se puede quedan pendientes.
+- La factura publicada sube su PDF en el próximo minuto y NexoB2B marca la orden como facturada.
+- Un aviso de actividad el día antes de que venza la sesión.
+
+**No se probó:** nada contra la API real; la factura no se recorrió en el navegador (sí en tests, con el PDF real de Odoo).
+
+**Límites:** las cantidades no se pueden cambiar (NexoB2B no lo permite: hay que devolver la orden). Sin sesión, una orden entra sin la sucursal de entrega. Los costos de pago y transporte entran sin IVA, falta validarlo. Las devoluciones después de entregar y las notas de crédito no se avisan a NexoB2B.
+
+## Mayorista en NexoB2B, etapa 3: productos nuevos (`nexo_mayorista`, 25/12/2026)
+**IMPLEMENTADO, probado solo con NexoB2B simulado** (8 tests más). En el navegador se propuso un producto con su caja y se abrió uno que ya existe.
+- Botón «Publicar» de NexoB2B en la ficha del producto; pide «Mandar precio y stock» prendido. Muestra Publicado, Pendiente o Rechazado.
+- Busca el código de barras: si el producto ya está en NexoB2B, solo se suma al catálogo del mayorista; si no, se propone con nombre, marca, IVA, foto y pasillo, rubro y subrubro.
+- Las presentaciones salen de NexoB2B y de los empaques del producto en Odoo, con precio, stock y SKU. Quedan vinculadas.
+- Si se corta a la mitad, volver a publicar sigue desde donde quedó, sin duplicar.
+- Cada hora se consultan los pendientes. Al aprobarse o rechazarse queda una actividad en el producto.
+
+**No se probó:** nada contra la API real; la foto, solo en tests.
+
+**Límites:** NexoB2B no informa por qué rechaza. Un código de barras rechazado no se puede volver a proponer: contesta un error sin explicación. Un producto sin código recibe uno `NXB-…` que Odoo no copia al producto. Cambiar el nombre o la foto después no se manda. Los productos se publican de a uno.
 
 ## NexoPOS: precios y stock (`nexo_pos`, 23/11/2026)
 **Pasos reales hechos por German** (23/11/2026, 22:43–22:44): aceptar, listo y entregado de P-0962559F desde Odoo. NexoPOS contestó 200 a los tres (registro `nexo.log`) y el pedido quedó entregado.

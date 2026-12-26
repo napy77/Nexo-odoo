@@ -84,6 +84,24 @@ PENDIENTE DE VALIDAR: si NexoB2B registra `X-Request-Id` de su lado.
 ### `POST /store/ordenes/:id/reenviar` — NO SE USA
 - Toma el precio del cuerpo del pedido. Pedido de corrección en `docs/PARA-NEXOB2B_de-NEXO-ODOO_reenviar-toma-precio-del-cliente.md`.
 
+## NexoB2B — mayorista
+Fuente: `api/v1/mayorista/*` y `api/store/mayoristas/*`. **Leído del código; sin probar contra la API real.** La sesión va en `/store/…` y la clave (`nxmay_…`, en `X-API-Key`) en `/api/v1/…`, sobre el mismo host.
+- `POST /store/mayoristas/auth` → `{token, mayorista, usuario}`; vence a los 7 días.
+- `GET /store/mayoristas/me/api-key` → `{nexo_api_key: {key_preview}}`, con los primeros 12 caracteres.
+- `GET /store/mayoristas/me/catalogo?page=&pageSize=` (máx. 200) → `{listings, total, totalPages}`. Una presentación sin `mp_id` no la vende el mayorista.
+- `PUT /store/mayoristas/me/catalogo/:listing/presentaciones/:mp` → solo cambia lo que viene. Odoo manda `sku`.
+- `POST /api/v1/mayorista/sync` → `{items: [{sku|ean, precio?, stock?}]}`, hasta 5000; valores absolutos, precio sin IVA. Contesta hasta 50 `referencias_no_encontradas`.
+- `GET /api/v1/mayorista/ordenes?estado=&desde=` → las 200 más nuevas, con sus renglones. `GET …/ordenes/:id` agrega comercio y costos, pero no `presentacion_id` ni sucursal.
+- `GET /store/mayoristas/me/ordenes/:id` → `{orden}` completa, con `items[]` y `comercio`.
+- `PUT /store/mayoristas/me/ordenes/:id` → `{estado, mensaje_mayorista?, cantidad_bultos?, peso_kg?, numero_guia?}`. No deja saltear estados; `listo` exige bultos; sin stock contesta 400 con `detalle[]`. **El PUT de la clave no se usa:** solo escribe el estado.
+- `POST …/ordenes/:id/despachar` → `{envio: {tracking_url}}`; solo `en_transporte`, repetible.
+- `GET /store/mayoristas/me/catalogo/buscar?ean=|q=` → `{productos}` del maestro, con `presentaciones` y `en_mi_catalogo`. No muestra los rechazados.
+- `POST /store/mayoristas/me/catalogo` → con `{producto_id}` lo suma (409 con `listing_id` si ya está); con `{nombre, ean, marca, descripcion, unidad_base, alicuota_iva, pasillo_id, rubro_id, subrubro_id, imagen_url_base64}` lo propone, `pendiente` y con la unidad creada.
+- `POST …/catalogo/presentaciones` → `{producto_id, nombre, factor, ean_propio}`; 409 con `presentacion_id` si ya existe esa cantidad o ese código.
+- `POST …/catalogo/:listing/presentaciones` → `{presentacion_id, precio, stock, sku}`: la empieza a vender. Sobre una que ya vende pisa el precio de lista, así que Odoo no la llama.
+- `GET /store/taxonomia` → pasillos, rubros y subrubros.
+- `GET` y `POST …/ordenes/:id/documentos` → `{nombre, tipo: 'factura', archivo_base64}` como data URL.
+
 ## NexoPOS — API para ERP (`/api/erp/v1`)
 Fuente: `nexo-pos/backend/src/modules/erp.ts` y la doc pública `https://nexopos.app/docs/api`. Clave del comercio (`npos_…`) en `Authorization: Bearer`; la genera el comerciante en NexoPOS → Configuración → Conectar tu sistema. Importes en **centavos enteros**. Los productos se identifican por `ean`, `sku` (código de balanza) o `id`; un EAN repetido en el comercio no se aplica y vuelve en `no_encontrados`.
 

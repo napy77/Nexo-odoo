@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_nexo_mayorista" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.nexo_mayorista</field>
+        <field name="model">res.config.settings</field>
+        <field name="priority" eval="92"/>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app data-string="Mayorista NexoB2B" string="Mayorista NexoB2B" name="nexo_mayorista" groups="base.group_system">
+                    <block title="Conexión" name="nexo_mayorista_connection">
+                        <setting id="nexo_mayorista_server" string="Servidor"
+                                 help="Dirección de la API de NexoB2B y clave publicable. Vacíos, se usan los del conector del comercio, si está instalado.">
+                            <div class="content-group">
+                                <div class="row mt8">
+                                    <label for="nexo_mayorista_url" class="col-lg-4 o_light_label"/>
+                                    <field name="nexo_mayorista_url" placeholder="https://…"/>
+                                </div>
+                                <div class="row">
+                                    <label for="nexo_mayorista_publishable_key" class="col-lg-4 o_light_label"/>
+                                    <field name="nexo_mayorista_publishable_key" password="True"/>
+                                </div>
+                            </div>
+                        </setting>
+                        <setting id="nexo_mayorista_session" string="1. Sesión del mayorista"
+                                 help="Para leer tu catálogo y para confirmar y despachar órdenes. Dura 7 días; precio, stock y órdenes nuevas siguen andando con la clave aunque venza.">
+                            <field name="nexo_mayorista_session_status" readonly="1"/>
+                            <div class="mt8">
+                                <button name="action_nexo_mayorista_login" type="object" string="Iniciar sesión" class="btn-primary"/>
+                                <button name="action_nexo_mayorista_logout" type="object" string="Cerrar sesión" class="btn-link ms-2"/>
+                            </div>
+                        </setting>
+                        <setting id="nexo_mayorista_key" string="2. Clave de API"
+                                 help="Para mandar precio y stock. No vence. Se genera en el portal del mayorista, en «API».">
+                            <field name="nexo_mayorista_key_status" readonly="1"/>
+                            <div class="mt8">
+                                <button name="action_nexo_mayorista_key" type="object" string="Cargar clave" class="btn-primary"/>
+                                <button name="action_nexo_mayorista_test" type="object" string="Probar conexión" class="btn-secondary ms-2"/>
+                                <button name="action_nexo_mayorista_remove_key" type="object" string="Quitar clave" class="btn-link ms-2"
+                                        confirm="Odoo deja de mandar precio y stock a NexoB2B. ¿Seguimos?"/>
+                            </div>
+                        </setting>
+                    </block>
+                    <block title="Precio y stock" name="nexo_mayorista_sync">
+                        <setting id="nexo_mayorista_link" string="Presentaciones"
+                                 help="Lee tu catálogo y propone qué producto de Odoo es cada presentación. En NexoB2B no cambia nada.">
+                            <button name="action_nexo_mayorista_read" type="object" string="Leer catálogo" class="btn-link" icon="east"/>
+                            <button name="action_nexo_mayorista_list" type="object" string="Ver presentaciones" class="btn-link" icon="east"/>
+                        </setting>
+                        <setting id="nexo_mayorista_push" string="Mandar precio y stock a NexoB2B"
+                                 help="Apagado, Odoo solo lee. Prendido, cada 5 minutos manda lo que cambió de las presentaciones vinculadas, y eso es lo que ven los comercios.">
+                            <field name="nexo_mayorista_push"/>
+                        </setting>
+                        <setting id="nexo_mayorista_pricelist" string="Lista de precios"
+                                 help="Se manda sin IVA. Vacía, se usa el precio de venta del producto. Los descuentos por comercio siguen en NexoB2B y se aplican encima.">
+                            <field name="nexo_mayorista_pricelist_id" options="{'no_create': True}"/>
+                        </setting>
+                        <setting id="nexo_mayorista_warehouse" string="Depósito"
+                                 help="Se ofrece lo libre: lo que hay menos lo reservado. El margen son unidades que no se ofrecen.">
+                            <field name="nexo_mayorista_warehouse_id" options="{'no_create': True}"/>
+                            <div class="row mt8">
+                                <label for="nexo_mayorista_margen" class="col-lg-4 o_light_label"/>
+                                <field name="nexo_mayorista_margen"/>
+                            </div>
+                        </setting>
+                        <setting id="nexo_mayorista_ordenes" string="Recibir órdenes de NexoB2B"
+                                 help="Cada minuto trae las órdenes como presupuestos de Ventas. Al prenderlo entran las nuevas; las que ya estaban en marcha se terminan en el portal. Confirmar, despachar y facturar en Odoo se avisa a NexoB2B, y necesita la sesión iniciada.">
+                            <field name="nexo_mayorista_ordenes"/>
+                        </setting>
+                        <setting id="nexo_mayorista_diagnostic" string="Diagnóstico" help="Registro de llamadas, sin claves ni contraseñas">
+                            <button name="action_nexo_log" type="object" string="Abrir registro" class="btn-link" icon="east"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+</odoo>

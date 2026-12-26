@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ir_cron_nexo_mayorista_push" model="ir.cron">
+        <field name="name">Mayorista NexoB2B: mandar precio y stock</field>
+        <field name="model_id" ref="model_nexo_mayorista_presentacion"/>
+        <field name="state">code</field>
+        <field name="code">env['nexo.mayorista.service']._cron_push()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+    </record>
+    <record id="ir_cron_nexo_mayorista_orders" model="ir.cron">
+        <field name="name">Mayorista NexoB2B: órdenes, pasos pendientes y facturas</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="state">code</field>
+        <field name="code">model._nexo_cron()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">1</field>
+        <field name="interval_type">minutes</field>
+    </record>
+    <record id="ir_cron_nexo_mayorista_daily" model="ir.cron">
+        <field name="name">Mayorista NexoB2B: repaso diario</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="state">code</field>
+        <field name="code">model._nexo_cron_daily()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+    </record>
+    <record id="ir_cron_nexo_mayorista_approvals" model="ir.cron">
+        <field name="name">Mayorista NexoB2B: productos propuestos</field>
+        <field name="model_id" ref="model_nexo_mayorista_service"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_approvals()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">1</field>
+        <field name="interval_type">hours</field>
+    </record>
+</odoo>

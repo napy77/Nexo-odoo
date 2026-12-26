@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="nexo_mayorista_presentacion_view_list" model="ir.ui.view">
+        <field name="name">nexo.mayorista.presentacion.list</field>
+        <field name="model">nexo.mayorista.presentacion</field>
+        <field name="arch" type="xml">
+            <list create="0" editable="bottom" decoration-muted="state == 'ignorado' or not en_catalogo">
+                <header>
+                    <button name="action_read_catalog" type="object" string="Leer catálogo" display="always"
+                            groups="sales_team.group_sale_manager"/>
+                    <button name="action_push_now" type="object" string="Mandar cambios" display="always"
+                            groups="sales_team.group_sale_manager"/>
+                    <button name="action_confirm" type="object" string="Confirmar vínculo" class="btn-primary"
+                            groups="sales_team.group_sale_manager"/>
+                    <button name="action_ignore" type="object" string="No sincronizar" groups="sales_team.group_sale_manager"/>
+                    <button name="action_reopen" type="object" string="Volver a revisar" groups="sales_team.group_sale_manager"/>
+                    <button name="action_assign_sku" type="object" string="Poner SKU en NexoB2B"
+                            groups="sales_team.group_sale_manager"
+                            confirm="A las presentaciones vinculadas que NexoB2B no puede distinguir se les pone de SKU la referencia interna de Odoo. Es una escritura en tu catálogo real. ¿Seguimos?"/>
+                </header>
+                <field name="company_id" column_invisible="1"/>
+                <field name="en_catalogo" column_invisible="1"/>
+                <field name="precio_raro" column_invisible="1"/>
+                <field name="name" width="190px"/>
+                <field name="presentacion" string="Tipo"/>
+                <field name="sku" string="SKU" optional="show"/>
+                <field name="ean" string="EAN" optional="hide"/>
+                <field name="ean_propio" optional="hide"/>
+                <field name="factor_nexo" optional="hide"/>
+                <field name="product_id" options="{'no_create': True}" width="200px"/>
+                <field name="factor" string="Unidades"/>
+                <field name="match_by" optional="hide"/>
+                <field name="precio_odoo" string="$ Odoo" decoration-danger="precio_raro"/>
+                <field name="precio_nexo" string="$ NexoB2B"/>
+                <field name="stock_odoo" string="Stock Odoo" width="95px"/>
+                <field name="stock_nexo" string="Stock NexoB2B" width="110px"/>
+                <field name="activo" optional="hide"/>
+                <field name="sin_referencia" optional="hide"/>
+                <field name="enviado_at" optional="hide"/>
+                <field name="leido_at" optional="hide"/>
+                <field name="state" widget="badge" width="110px" decoration-success="state == 'vinculado'"
+                       decoration-warning="state == 'propuesto'" decoration-info="state == 'sin_producto'"/>
+                <field name="aprobacion" optional="hide"/>
+                <field name="error" decoration-danger="error"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="nexo_mayorista_presentacion_view_search" model="ir.ui.view">
+        <field name="name">nexo.mayorista.presentacion.search</field>
+        <field name="model">nexo.mayorista.presentacion</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" string="Producto" filter_domain="['|', '|', '|', '|', ('name', 'ilike', self), ('sku', 'ilike', self), ('ean', 'ilike', self), ('ean_propio', 'ilike', self), ('product_id', 'ilike', self)]"/>
+                <filter name="en_catalogo" string="En el catálogo" domain="[('en_catalogo', '=', True)]"/>
+                <separator/>
+                <filter name="propuesto" string="Para confirmar" domain="[('state', '=', 'propuesto')]"/>
+                <filter name="sin_producto" string="Sin producto" domain="[('state', '=', 'sin_producto')]"/>
+                <filter name="vinculado" string="Vinculadas" domain="[('state', '=', 'vinculado')]"/>
+                <separator/>
+                <filter name="pendiente" string="Pendientes de aprobar" domain="[('aprobacion', '=', 'pendiente')]"/>
+                <filter name="rechazado" string="Rechazados" domain="[('aprobacion', '=', 'rechazado')]"/>
+                <filter name="con_aviso" string="Con aviso" domain="[('error', '!=', False)]"/>
+                <group>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                    <filter name="group_product" string="Producto en Odoo" context="{'group_by': 'product_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="nexo_mayorista_presentacion_action" model="ir.actions.act_window">
+        <field name="name">Presentaciones en NexoB2B</field>
+        <field name="res_model">nexo.mayorista.presentacion</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_en_catalogo': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Todavía no se leyó tu catálogo de NexoB2B</p>
+            <p>Conectá la cuenta en Ajustes → Mayorista NexoB2B y tocá «Leer catálogo». Odoo propone qué producto es
+               cada presentación y vos lo confirmás.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_nexo_mayorista_presentacion" name="Presentaciones en NexoB2B" parent="sale.product_menu_catalog"
+              action="nexo_mayorista_presentacion_action" groups="sales_team.group_sale_manager" sequence="50"/>
+</odoo>

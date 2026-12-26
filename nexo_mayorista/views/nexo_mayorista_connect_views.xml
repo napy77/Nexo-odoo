@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="nexo_mayorista_connect_view_form" model="ir.ui.view">
+        <field name="name">nexo.mayorista.connect.form</field>
+        <field name="model">nexo.mayorista.connect</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="mode" invisible="1"/>
+                <group invisible="mode != 'session'">
+                    <p colspan="2" class="text-muted">El email y la contraseña con los que entrás al portal del mayorista.
+                        La contraseña no se guarda. La sesión dura 7 días.</p>
+                    <field name="email" required="mode == 'session'"/>
+                    <field name="password" password="True" required="mode == 'session'"/>
+                </group>
+                <group invisible="mode != 'key'">
+                    <p colspan="2" class="text-muted">Está en el portal del mayorista, en «API», y se muestra una sola vez.
+                        Ojo: generar una clave nueva anula la anterior. Si ya hay otro sistema conectado, se corta.</p>
+                    <field name="api_key" password="True" placeholder="nxmay_…" required="mode == 'key'"/>
+                </group>
+                <footer>
+                    <button name="action_done" type="object" string="Iniciar sesión" class="btn-primary" invisible="mode != 'session'"/>
+                    <button name="action_done" type="object" string="Cargar clave" class="btn-primary" invisible="mode != 'key'"/>
+                    <button special="cancel" string="Cancelar" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

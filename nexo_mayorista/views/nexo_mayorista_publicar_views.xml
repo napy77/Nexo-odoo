@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="nexo_mayorista_publicar_view_form" model="ir.ui.view">
+        <field name="name">nexo.mayorista.publicar.form</field>
+        <field name="model">nexo.mayorista.publicar</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="maestro_id" invisible="1"/>
+                <field name="tiene_foto" invisible="1"/>
+                <field name="pasillo_nexo_id" invisible="1"/>
+                <field name="rubro_nexo_id" invisible="1"/>
+                <div class="alert alert-info" role="status" invisible="not maestro_id">
+                    Ya existe en NexoB2B como «<field name="maestro_nombre" readonly="1" nolabel="1" class="oe_inline"/>».
+                    Solo elegí qué presentaciones vendés.
+                </div>
+                <div class="alert alert-info" role="status" invisible="maestro_id">
+                    No está en NexoB2B: se propone y queda pendiente hasta que NexoB2B lo apruebe.
+                    <span invisible="ean">No tiene código de barras, así que NexoB2B le pone uno propio.</span>
+                </div>
+                <div class="alert alert-warning" role="alert" invisible="not parecidos">
+                    Hay productos parecidos en NexoB2B. Si es uno de estos, cargale ese código de barras al producto de Odoo en lugar de proponerlo:
+                    <field name="parecidos" readonly="1" nolabel="1"/>
+                </div>
+                <group>
+                    <group>
+                        <field name="product_id"/>
+                        <field name="ean" readonly="1"/>
+                        <field name="nombre" invisible="maestro_id" required="not maestro_id"/>
+                        <field name="marca" invisible="maestro_id"/>
+                        <field name="con_foto" invisible="maestro_id or not tiene_foto"/>
+                    </group>
+                    <group invisible="maestro_id">
+                        <field name="alicuota_iva" required="not maestro_id"/>
+                        <field name="unidad_base"/>
+                        <field name="pasillo_id" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="rubro_id" options="{'no_create': True, 'no_open': True}" readonly="not pasillo_id"/>
+                        <field name="subrubro_id" options="{'no_create': True, 'no_open': True}" readonly="not rubro_id"/>
+                    </group>
+                </group>
+                <field name="descripcion" placeholder="Descripción" invisible="maestro_id"/>
+                <field name="line_ids">
+                    <list editable="bottom" decoration-muted="ya_publicada">
+                        <field name="ya_publicada" column_invisible="1"/>
+                        <field name="presentacion_id" column_invisible="1"/>
+                        <field name="es_unidad" column_invisible="1"/>
+                        <field name="publicar" readonly="ya_publicada" width="70px"/>
+                        <field name="nombre" readonly="presentacion_id or es_unidad"/>
+                        <field name="factor" readonly="ya_publicada or es_unidad"/>
+                        <field name="ean_propio" readonly="presentacion_id or es_unidad"/>
+                        <field name="precio"/>
+                        <field name="stock"/>
+                    </list>
+                </field>
+                <p class="text-muted">«Unidades» es cuántas unidades de Odoo trae cada presentación, y de ahí salen el precio y el stock.
+                    Revisalas: en NexoB2B hay cajas cargadas como si trajeran 1.</p>
+                <footer>
+                    <button name="action_publish" type="object" string="Publicar" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="product_template_view_form_nexo_mayorista" model="ir.ui.view">
+        <field name="name">product.template.form.nexo_mayorista</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_nexo_mayorista_publish" type="object" class="oe_stat_button" icon="fa-cloud-upload"
+                        groups="sales_team.group_sale_manager" invisible="not id or not sale_ok">
+                    <div class="o_stat_info">
+                        <span class="o_stat_value" invisible="not nexo_mayorista_estado"><field name="nexo_mayorista_estado"/></span>
+                        <span class="o_stat_value" invisible="nexo_mayorista_estado">Publicar</span>
+                        <span class="o_stat_text">NexoB2B</span>
+                    </div>
+                </button>
+            </xpath>
+        </field>
+    </record>
+</odoo>

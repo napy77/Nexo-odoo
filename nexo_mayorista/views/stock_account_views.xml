@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="stock_picking_view_form_nexo_mayorista" model="ir.ui.view">
+        <field name="name">stock.picking.form.nexo_mayorista</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_nexo_preparing" type="object" string="Empezar a preparar"
+                        invisible="picking_type_code != 'outgoing' or state in ('done', 'cancel') or nexo_orden_estado != 'confirmado'"/>
+                <button name="action_nexo_ready" type="object" string="Marcar lista"
+                        invisible="picking_type_code != 'outgoing' or state in ('done', 'cancel') or nexo_orden_estado not in ('confirmado', 'armando')"/>
+            </xpath>
+            <xpath expr="//field[@name='origin']" position="after">
+                <field name="nexo_orden_estado" widget="badge" invisible="not nexo_orden_estado"/>
+                <field name="nexo_retira" invisible="not nexo_orden_estado or picking_type_code != 'outgoing'" readonly="state in ('done', 'cancel')"/>
+                <field name="nexo_bultos" invisible="not nexo_orden_estado or picking_type_code != 'outgoing'" readonly="state in ('done', 'cancel')"/>
+                <field name="nexo_guia" invisible="not nexo_orden_estado or picking_type_code != 'outgoing' or nexo_retira" readonly="state in ('done', 'cancel')"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="account_move_view_form_nexo_mayorista" model="ir.ui.view">
+        <field name="name">account.move.form.nexo_mayorista</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-warning mb-0" role="alert" invisible="not nexo_subida_error">
+                    No se subió a NexoB2B: <field name="nexo_subida_error" readonly="1" nolabel="1"/>
+                    <button name="action_nexo_upload" type="object" string="Reintentar" class="btn-link p-0"/>
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -47,6 +47,20 @@ nexo_clubpay (depende de nexo_core, point_of_sale, sale; payment llega por sale)
   cron                 cada 2 min: estado de los cobros y aviso de pagos sin venta
 ```
 
+```
+nexo_mayorista (depende de nexo_core, sale_stock) — DEC-026
+  nexo.mayorista.service       sesión, clave, catálogo y configuración por compañía (AbstractModel)
+  nexo.mayorista.presentacion  presentación de NexoB2B ↔ producto de Odoo, con unidades, precio y stock
+  nexo.mayorista.connect       ventana de sesión y clave; los secretos no son columnas
+  sale.order                   la orden de NexoB2B es el pedido de venta — DEC-027
+  stock.picking                bultos, guía y retiro; al validar avisa el despacho
+  account.move                 sube el PDF de la factura
+  nexo.mayorista.publicar      ventana para sumar o proponer un producto — DEC-028
+  nexo.mayorista.categoria     copia de pasillos, rubros y subrubros
+  cron                         cada 5 min: precio y stock que cambiaron; cada minuto: órdenes, avisos pendientes
+                               y facturas; cada hora: productos pendientes; cada día: repaso de stock y aviso de sesión por vencer
+```
+
 ## Flujo
 1. El navegador llama a `nexo.b2b.service` con `orm.call`. **El token nunca sale del servidor de Odoo.**
 2. `nexo.b2b.service` toma el token de `nexo.token` (con `sudo`), arma un `NexoClient` y llama a NexoB2B.
