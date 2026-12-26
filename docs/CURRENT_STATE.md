@@ -1,6 +1,6 @@
 # Estado actual — Nexo-odoo (rama 20.0)
 
-Actualizado al 24/11/2026. Se lee al empezar cada tarea y se actualiza al terminarla.
+Actualizado al 25/12/2026. Se lee al empezar cada tarea y se actualiza al terminarla.
 
 ## Resumen
 | Tema | Estado |
@@ -16,6 +16,7 @@ Actualizado al 24/11/2026. Se lee al empezar cada tarea y se actualiza al termin
 | Descuento de ClubPay en la caja y en Ventas (`nexo_clubpay`) | PARCIAL: probado con el simulador y **con la clave real de Jure, cargada por German, que confirmó el circuito** (24/11/2026) |
 | Mercado Pago a través de ClubPay (`nexo_clubpay`, DEC-024) | PARCIAL: caja y portal probados en navegador **solo con el simulador**; **sin un cobro real de Mercado Pago** |
 | Libreta del cliente en ClubPay (`nexo_clubpay`, DEC-025) | PARCIAL: instalada en `nexo_test_ci` el 24/11/2026, 15 tests pasando; **sin probar en el navegador ni contra ClubPay real**. Los pagos desde la app llegan por `GET /pos/account/payments`: **ClubPay la confirmó y sale en su próximo despliegue**; hasta entonces da 404 |
+| Mayorista de NexoB2B con Odoo (`nexo_mayorista`) | PROPUESTO: `PROPUESTA-mayorista-en-odoo.md` (25/12/2026), sin código. Pedido a NexoB2B escrito en `PARA-NEXOB2B_de-NEXO-ODOO_api-de-mayorista.md` |
 | Acceso al Odoo 20 de Linware | IMPLEMENTADO (SSH con llave, lectura sin `sudo`) |
 | Base de prueba en Odoo 20 | PENDIENTE DE VALIDAR (todavía no existe) |
 | Acceso a la API de NexoB2B | IMPLEMENTADO: host `https://nexob2b.app`; la clave y el usuario los carga German en Ajustes de la base de prueba |
