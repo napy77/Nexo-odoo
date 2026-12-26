@@ -160,3 +160,29 @@ Origen: brief de nexo-ecosystem (30/10/2026) y respuesta con las decisiones de G
   - Una persona tiene la libreta en un solo sistema por comercio. Si ya la tiene en NexoPOS, ClubPay rechaza la invitación de Odoo con 409.
 - **Se prende por compañía** en Ajustes → ClubPay → «Libreta en ClubPay».
 
+
+## DEC-026 — Mayorista: dos llaves, vínculo por presentación y envío de lo que cambió (pedido de German, 25/12/2026)
+- **Módulo aparte, `nexo_mayorista`**, que no depende de `nexo_b2b` (el lado del comercio).
+- **Clave de API para lo automático y sesión para lo demás.** La clave no vence, pero no lee el catálogo y cambia estados sin avisar al comercio. La sesión vence a los 7 días. La contraseña y la clave se usan en el `inverse` de una ventana: nunca son columnas.
+- **La clave se compara con la que muestra la sesión** antes de guardarla. `sync` no dice de quién es: con la clave de otro mayorista se le cambiarían los precios.
+- **Un registro por presentación**, con las unidades del producto de Odoo que trae. Se puede corregir en Odoo, porque en NexoB2B hay cajas con factor 1.
+- **Nunca se manda un EAN que toque más de una presentación.** Odoo repite la regla de `sync` sobre el catálogo leído.
+- **Se compara con lo último enviado, no con lo que tiene NexoB2B.** Allá el stock baja al confirmar una orden; mandar el de Odoo sin que haya cambiado repondría lo vendido. Por lo mismo no hay repaso diario hasta que las órdenes entren a Odoo.
+- **Precio 0 no se manda:** en NexoB2B significa «sin publicar».
+
+## DEC-027 — Las órdenes del mayorista son pedidos de venta de Odoo (pedido de German, 25/12/2026)
+- **La orden es el `sale.order`**, sin un registro aparte: se entrega y se factura con lo que Odoo ya tiene.
+- **Leer con la clave, cambiar estados con la sesión.** El cambio de estado con la clave no descuenta stock, no avisa al comercio ni carga la cuenta corriente.
+- **Lo que decide una persona es todo o nada** (confirmar, devolver, cancelar): si NexoB2B lo rechaza, Odoo se deshace. Por eso va de a una orden.
+- **Lo que ya pasó se avisa después** (preparar, lista, en camino, entregada): si no hay sesión o internet, la entrega sigue y el aviso se reintenta.
+- **Los precios y las cantidades son los de la orden.** NexoB2B no acepta confirmar otras cantidades: se devuelve la orden.
+- **Un renglón sin vincular entra sin producto y no deja confirmar.**
+- **Antes de mandar stock se leen las órdenes**, para que lo confirmado en el portal ya esté comprometido en Odoo. También se resta lo confirmado sin reservar.
+
+## DEC-028 — Publicar un producto desde Odoo (pedido de German, 25/12/2026)
+- **Primero se busca, después se propone.** Si el código de barras ya está en NexoB2B se usa ese producto, sin cambiarle nada. Sin código, se muestran los parecidos.
+- **Abrir la ventana no escribe.** Escribe «Publicar», y solo con «Mandar precio y stock» prendido: publicar un precio que después no se actualiza es peor que no publicar.
+- **Cada paso mira qué hay antes de crear.** NexoB2B no deshace; así un corte a la mitad se retoma sin duplicar.
+- **Cada presentación sale con SKU** (la referencia interna, con `-X12` para una caja), para que el envío de precio y stock no la confunda.
+- **Sin precio no se publica.**
+- **El código `NXB-…` no se copia al `barcode`.** El producto es del mayorista y el vínculo va por el id de la presentación.
