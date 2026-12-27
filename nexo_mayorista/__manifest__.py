@@ -1,6 +1,6 @@
 {
     'name': 'Nexo · Mayorista en NexoB2B',
-    'version': '20.0.1.2.0',
+    'version': '20.0.1.3.0',
     'summary': 'El mayorista que vende en NexoB2B maneja productos, precio, stock y órdenes desde Odoo',
     'category': 'Sales/Sales',
     'author': 'Linware',

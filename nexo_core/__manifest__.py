@@ -1,6 +1,6 @@
 {
     'name': 'Nexo · Núcleo',
-    'version': '20.0.1.0.0',
+    'version': '20.0.1.0.1',
     'summary': 'Credenciales, cliente HTTP, errores y diagnóstico para los conectores del ecosistema Nexo',
     'category': 'Hidden/Tools',
     'author': 'Linware',

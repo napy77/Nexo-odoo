@@ -152,6 +152,105 @@ class TestNexoPos(TransactionCase):
         self.assertFalse(self.azucar.nexo_pos_id)
         self.assertEqual(result['desvinculados'], 1)
 
+    # -- Ids que NexoPOS une o que pasan a ser otro formato (CR-0005) ------
+
+    def _todos(self, product):
+        return product.product_tmpl_id.activity_ids.filtered(lambda a: 'NexoPOS' in (a.summary or ''))
+
+    def _later(self):
+        self.env['ir.config_parameter'].sudo().set_str(f'nexo_pos.links_at.{self.env.company.id}', '2020-01-01 00:00:00')
+
+    def test_merged_id_is_relinked_and_stock_is_resent(self):
+        self._connect()
+        self.service.push_prices()
+        self.fake.productos[0].update(id='99', precio_centavos=121000)   # la unión: mismo EAN, otro id
+        self._inventory(self.yerba, 4)
+        self.env['nexo.pos.stock.queue']._send_pending()
+        self.assertEqual(self._queue(self.yerba).state, 'error')
+
+        self.env['nexo.pos.stock.diff']._compare()
+        self.assertEqual(self.yerba.nexo_pos_id, '99')
+        self.assertFalse(self.yerba.nexo_pos_price_dirty, "Mismo precio: no hay nada que mandar")
+        self.assertFalse(self.yerba.nexo_pos_error or self._todos(self.yerba))
+        self.assertEqual(self._queue(self.yerba).state, 'pending', "No se había aplicado: se manda de nuevo")
+        self.env['nexo.pos.stock.queue']._send_pending()
+        self.assertEqual(self.fake.productos[0]['stock'], 9)
+
+    def test_relinking_never_sends_a_price_by_itself(self):
+        self._connect()
+        self.service.push_prices()
+        self.fake.productos[0].update(id='99', precio_centavos=150000)
+        self.fake.calls.clear()
+        self.env['nexo.pos.stock.diff']._compare()
+        self.service.link_products()
+        self.service._cron_push()
+        self.assertEqual(self.yerba.nexo_pos_id, '99')
+        self.assertFalse([c for c in self.fake.calls if c[0] == 'PUT'])
+        self.assertIn('No se mandó', self.yerba.nexo_pos_error)
+        self.assertEqual(len(self._todos(self.yerba)), 1)
+        self.yerba.list_price = 1300.0
+        self.service._cron_push()
+        self.assertEqual(self.fake.calls[-1][3]['precios'], [{'id': '99', 'precio_centavos': 157300}])
+        self.assertFalse(self.yerba.nexo_pos_error)
+
+    def test_links_are_checked_before_sending_once_an_hour(self):
+        self._connect()
+        self.service.push_prices()
+        self.fake.productos[0]['id'] = '99'
+        self.fake.calls.clear()
+        self._later()
+        self.service._cron_push()
+        self.assertFalse(self.fake.calls, "Sin nada para mandar no consulta")
+        self.yerba.list_price = 1100.0
+        self.service._cron_push()
+        self.assertEqual([c[:2] for c in self.fake.calls], [('GET', '/productos'), ('PUT', '/precios')])
+        self.assertEqual(self.fake.calls[-1][3]['precios'], [{'id': '99', 'precio_centavos': 133100}])
+        self.fake.calls.clear()
+        self.yerba.list_price = 1200.0
+        self.service._cron_push()
+        self.assertEqual([c[:2] for c in self.fake.calls], [('PUT', '/precios')])
+
+    def test_missing_id_without_replacement_warns_once(self):
+        self._connect()
+        self.fake.productos.pop(0)
+        self.env['nexo.pos.stock.diff']._compare()
+        self.env['nexo.pos.stock.diff']._compare()
+        self.assertIn('ya no tiene', self.yerba.nexo_pos_error)
+        self.assertEqual(len(self._todos(self.yerba)), 1)
+        self.assertIn('con aviso', self.service.get_status()['message'])
+
+    def test_box_that_loses_the_ean_is_unlinked(self):
+        self._connect()
+        self.service.push_prices()
+        self.fake.productos[0].update(ean=None, nombre='Yerba — CAJA')
+        self.yerba.list_price = 1100.0
+        self.fake.calls.clear()
+        self._later()
+        self.service._cron_push()
+        self.assertFalse(self.yerba.nexo_pos_id)
+        self.assertFalse([c for c in self.fake.calls if c[0] == 'PUT'], "El precio de la unidad no va a la caja")
+        self.assertEqual(len(self._todos(self.yerba)), 1)
+
+        self.fake.productos.append({'id': '50', 'ean': '7790001000011', 'nombre': 'Yerba', 'stock': 0})
+        self.service.link_products()
+        self.assertEqual((self.yerba.nexo_pos_id, self.yerba.nexo_pos_error), ('50', False))
+
+    def test_box_that_loses_the_ean_goes_to_the_unit(self):
+        self._connect()
+        self.yerba.nexo_pos_ean = False   # vinculado antes de guardar el EAN
+        self.fake.productos[0].update(ean=None, nombre='Yerba — CAJA')
+        self.fake.productos.append({'id': '50', 'ean': '7790001000011', 'nombre': 'Yerba', 'stock': 0})
+        self.env['nexo.pos.stock.diff']._compare()
+        self.assertEqual(self.yerba.nexo_pos_id, '50')
+
+    def test_own_product_without_ean_keeps_its_link(self):
+        self._connect()
+        self.service.import_from_nexopos()
+        tarta = self.env['product.product'].search([('nexo_pos_id', '=', '14')])
+        tarta.barcode = '7790007777777'   # el código se le puso solo en Odoo
+        self.env['nexo.pos.stock.diff']._compare()
+        self.assertEqual((tarta.nexo_pos_id, tarta.nexo_pos_error), ('14', False))
+
     def test_create_in_nexopos_only_sends_unlinked(self):
         self._connect()
         self._inventory(self.solo_odoo, 4)

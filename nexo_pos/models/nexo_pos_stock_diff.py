@@ -38,6 +38,7 @@ class NexoPosStockDiff(models.Model):
         company = self.env.company
         service = self.env['nexo.pos.service']
         remotos = {r['id']: r for r in service._fetch_products()}
+        service._check_links(list(remotos.values()))
         warehouse = service._warehouse(company)
         products = self.env['product.product'].search([('nexo_pos_id', 'in', list(remotos))])
         Queue = self.env['nexo.pos.stock.queue']

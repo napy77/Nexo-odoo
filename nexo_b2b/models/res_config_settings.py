@@ -7,9 +7,15 @@ class ResConfigSettings(models.TransientModel):
     _inherit = 'res.config.settings'
 
     nexo_b2b_url = fields.Char('URL de NexoB2B', config_parameter='nexo_b2b.url')
-    # Pública por diseño en Medusa, pero igual no va en git ni en el log.
+    # Vacíos, se usan los de `nexo_core` (DEC-029).
     nexo_b2b_publishable_key = fields.Char('Clave publicable', config_parameter='nexo_b2b.publishable_key')
+    nexo_b2b_show_server = fields.Boolean(compute='_compute_nexo_b2b_show_server')
     nexo_b2b_status = fields.Char('Estado de la conexión', compute='_compute_nexo_b2b_status')
+
+    @api.depends_context('uid')
+    def _compute_nexo_b2b_show_server(self):
+        """El servidor es siempre el nuestro: se muestra solo en modo desarrollador."""
+        self.nexo_b2b_show_server = self.env.user.has_group('base.group_no_one')
 
     @api.depends('company_id')
     def _compute_nexo_b2b_status(self):

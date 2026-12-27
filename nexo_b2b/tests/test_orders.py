@@ -293,6 +293,25 @@ class TestNexoB2bOrders(TransactionCase):
         self.env['purchase.order']._cron_nexo_sync()
         self.assertEqual(order.nexo_estado, 'confirmado')
 
+    def test_send_wizard_fixes_factor(self):
+        """CR-0005: la caja figuraba con 1 unidad y la corrigen a 12."""
+        pres = self.fake.producto['mayoristas'][0]['presentaciones']
+        pres[1].update(nombre='Caja', factor=1, ean_propio=None)
+        order = self._order(cajas=2, unidades=3)
+        caja = order.order_line.filtered(lambda l: l._nexo_seller().nexo_presentacion_id == 'pmp_c')
+        unidad = order.order_line - caja
+        self.assertEqual(caja.product_uom_qty, 2, "Mal cargada: entrarían 2 unidades")
+
+        pres[1]['factor'] = '12'  # como la API real, en texto
+        wizard = self.env['nexo.b2b.order.send'].browse(order.action_nexo_send()['res_id'])
+        self.assertEqual((caja.product_qty, caja.product_uom_qty), (2, 24))
+        self.assertEqual(caja.price_unit, float(pres[1]['precio']), "El precio sigue siendo el de la caja")
+        self.assertEqual((unidad.product_qty, unidad.product_uom_qty), (3, 3))
+        self.assertIn('la unidad pasa de', wizard.precio_cambios)
+        wizard.action_send()
+        self.assertCountEqual(self.fake.bodies[-1]['items'], [{'presentacion_id': 'pmp_c', 'cantidad': 2},
+                                                              {'presentacion_id': 'pmp_u', 'cantidad': 3}])
+
     def test_send_wizard_rereads_prices(self):
         order = self._order(cajas=2, unidades=3)
         caja = order.order_line.filtered(lambda l: l._nexo_seller().nexo_presentacion_id == 'pmp_c')
@@ -306,7 +325,7 @@ class TestNexoB2bOrders(TransactionCase):
         self.assertEqual(caja.price_unit, 12000.0, "La línea toma el precio actual de NexoB2B")
         self.assertEqual(caja._nexo_seller().price, 12000.0, "Y la presentación también")
         self.assertIn('Caja x12', wizard.precio_cambios)
-        self.assertIn('Precios actualizados desde NexoB2B', order.message_ids[0].body)
+        self.assertIn('Actualizado desde NexoB2B', order.message_ids[0].body)
 
         del presentaciones[0]  # la unidad ya no está
         wizard = self.env['nexo.b2b.order.send'].browse(order.action_nexo_send()['res_id'])

@@ -1,6 +1,6 @@
 {
     'name': 'Nexo · NexoB2B',
-    'version': '20.0.1.2.0',
+    'version': '20.0.1.3.0',
     'summary': 'Catálogo, mayoristas y pedidos de NexoB2B: agregar productos, pedir el alta, comprar y seguir el pedido',
     'category': 'Supply Chain/Purchase',
     'author': 'Linware',

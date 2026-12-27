@@ -10,7 +10,7 @@ from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import Form, TransactionCase, new_test_user, tagged
 
-from odoo.addons.nexo_core.lib.client import NexoClient, NexoError
+from odoo.addons.nexo_core.lib.client import NEXOB2B_PUBLISHABLE_KEY, NEXOB2B_URL, NexoClient, NexoError
 
 KEY = 'nxmay_abcdef0123456789_no_es_real'
 PASSWORD = 'clave-de-prueba-no-real'
@@ -108,7 +108,9 @@ class MayoristaCase(TransactionCase):
         super().setUp()
         self.env['nexo.token'].sudo().search([('service', 'in', (SESSION, CLAVE))]).unlink()
         self.Pres.search([]).unlink()
-        for name in ('push', 'ordenes', 'ordenes_desde', 'margen', 'pricelist_id', 'warehouse_id'):
+        # La base de prueba puede tener órdenes reales: acá no se miran.
+        self.env['sale.order'].search([('nexo_orden_id', '!=', False)]).write({'nexo_orden_id': False})
+        for name in ('push', 'ordenes', 'ordenes_desde', 'margen', 'pricelist_id', 'warehouse_id', 'catalogo_at'):
             self.service._set(name, '')
         self.env['ir.config_parameter'].sudo().set_str('nexo_mayorista.url', 'https://api.nexob2b.test')
         self.fake = self.fake_class()
@@ -201,6 +203,57 @@ class TestNexoMayorista(MayoristaCase):
         self.Pres.action_read_catalog()
         self.assertEqual((self._p('mp4').factor, self._p('mp4').state), (6, 'vinculado'))
         self.assertFalse(self._p('mp1').en_catalogo)
+
+    def _todos(self, record):
+        return record.product_id.product_tmpl_id.activity_ids.filtered(lambda a: 'unidades' in (a.summary or ''))
+
+    def test_factor_fixed_in_nexob2b_stops_the_box(self):
+        """CR-0005: la caja figuraba con 1 unidad y la corrigen a 6."""
+        self.fake.mp('mp3')['sku'], self.fake.mp('mp4')['sku'] = 'BOT', 'CAJ'
+        self._connect()
+        botella, caja = self._p('mp3'), self._p('mp4')
+        botella.action_confirm()
+        caja.action_confirm()
+        self.service._cron_push()
+        self.assertEqual(self.fake.mp('mp4')['precio'], 500, "Con 1 unidad sale a precio de botella")
+
+        self.fake.mp('mp4')['factor'] = 6
+        self.vino.list_price = 600.0
+        self.service._cron_push()
+        self.assertEqual(caja.state, 'vinculado', "Dentro de la hora no relee")
+        self.service._set('catalogo_at', '2020-01-01 00:00:00')
+        self.vino.list_price = 700.0
+        self.service._cron_push()
+        self.assertEqual((caja.state, caja.factor), ('propuesto', 6))
+        self.assertIn('de 1 a 6', caja.error)
+        self.assertEqual(self.fake.mp('mp4')['precio'], 600, "Frenada: no sale el precio nuevo")
+        self.assertEqual(self.fake.mp('mp3')['precio'], 700, "La botella sigue")
+        self.assertEqual(self._todos(caja).user_id, caja._notify_user())
+        self.assertEqual(len(self._todos(caja)), 1)
+
+        caja.action_confirm()
+        self.service._cron_push()
+        self.assertEqual((self.fake.mp('mp4')['precio'], caja.error), (4200, False))
+
+    def test_factor_already_right_or_own_box_is_not_stopped(self):
+        self._connect()
+        caja = self._p('mp4')
+        caja.factor = 6
+        caja.action_confirm()
+        propia = self._p('mp2')
+        propia.write({'match_by': 'sku', 'factor': 1, 'state': 'vinculado'})
+        self.fake.mp('mp4')['factor'] = 6
+        self.fake.mp('mp2')['factor'] = 10
+        self.Pres.action_read_catalog()
+        self.assertEqual((caja.state, caja.factor), ('vinculado', 6), "Ya estaba corregida a mano")
+        self.assertEqual((propia.state, propia.factor), ('vinculado', 1), "En Odoo ese producto es la caja")
+
+    def test_factor_updates_unconfirmed_link(self):
+        self._connect()
+        self.fake.mp('mp4')['factor'] = 6
+        self.Pres.action_read_catalog()
+        self.assertEqual((self._p('mp4').state, self._p('mp4').factor), ('propuesto', 6))
+        self.assertFalse(self._todos(self._p('mp4')))
 
     def test_changing_product_needs_confirmation_again(self):
         self._connect()
@@ -337,6 +390,13 @@ class TestNexoMayorista(MayoristaCase):
             'mp_id': f'x{i}', 'sku': f'NO-{i}', 'product_id': self.yerba.id, 'state': 'vinculado'}) for i in range(60)])
         self.Pres._push()
         self.assertTrue(all(extra.mapped('error')))
+
+    def test_server_is_ours_and_not_asked(self):
+        ICP = self.env['ir.config_parameter'].sudo()
+        for key in ('nexo_mayorista.url', 'nexo_b2b.url', 'nexo_mayorista.publishable_key', 'nexo_b2b.publishable_key'):
+            ICP.set_str(key, '')
+        self.assertEqual(self.service._server(), (NEXOB2B_URL, NEXOB2B_PUBLISHABLE_KEY))
+        self.assertFalse(self.env['res.config.settings'].create({}).nexo_mayorista_show_server)
 
     def test_settings_and_diagnostic(self):
         self._connect()

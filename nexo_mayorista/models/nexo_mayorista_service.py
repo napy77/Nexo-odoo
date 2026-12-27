@@ -12,11 +12,12 @@ Dos llaves: la clave `nxmay_…` (no vence) para lo automático y la sesión par
 lo que la clave no puede hacer. La contraseña no se guarda (DEC-003).
 """
 import logging
+from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
-from odoo.addons.nexo_core.lib.client import NexoClient, NexoError
+from odoo.addons.nexo_core.lib.client import NEXOB2B_PUBLISHABLE_KEY, NEXOB2B_URL, NexoClient, NexoError
 
 _logger = logging.getLogger(__name__)
 
@@ -25,6 +26,7 @@ KEY = 'nexob2b_mayorista_clave'
 KEY_PREFIX = 'nxmay_'
 PREVIEW_LEN = 12      # caracteres de la clave que muestra NexoB2B
 PAGE_SIZE = 200
+CATALOG_EVERY = timedelta(hours=1)
 SYNC_TIMEOUT = 60     # /sync resuelve fila por fila
 
 
@@ -61,8 +63,9 @@ class NexoMayoristaService(models.AbstractModel):
         """URL y clave publicable. Si ya está el conector del comercio
         (`nexo_b2b`), se usan las suyas mientras no se carguen otras."""
         ICP = self.env['ir.config_parameter'].sudo()
-        return (ICP.get_str('nexo_mayorista.url') or ICP.get_str('nexo_b2b.url'),
-                ICP.get_str('nexo_mayorista.publishable_key') or ICP.get_str('nexo_b2b.publishable_key'))
+        return (ICP.get_str('nexo_mayorista.url') or ICP.get_str('nexo_b2b.url') or NEXOB2B_URL,
+                ICP.get_str('nexo_mayorista.publishable_key') or ICP.get_str('nexo_b2b.publishable_key')
+                or NEXOB2B_PUBLISHABLE_KEY)
 
     @api.model
     def _warehouse(self, company=None):
@@ -117,8 +120,6 @@ class NexoMayoristaService(models.AbstractModel):
     @api.model
     def _client(self, token=None, **kwargs):
         url, publishable = self._server()
-        if not url:
-            raise NexoError('bad_url', message=_("Falta la URL de NexoB2B en Ajustes → Mayorista NexoB2B."))
         return NexoClient(url, publishable, token=token, connector=self._connector(),
                           on_call=self.env['nexo.log']._on_call(SESSION), **kwargs)
 
@@ -247,6 +248,22 @@ class NexoMayoristaService(models.AbstractModel):
             page += 1
 
     @api.model
+    def _refresh_catalog_if_due(self, force=False):
+        """Relee el catálogo antes de mandar, a lo sumo una vez por hora: es lo
+        único que dice si NexoB2B cambió las unidades de una presentación. Sin
+        sesión, o si falla, se manda igual con lo último leído."""
+        if not self.env['nexo.token']._valid_token(SESSION):
+            return
+        last = self._get('catalogo_at')
+        if not force and last and fields.Datetime.now() - fields.Datetime.to_datetime(last) < CATALOG_EVERY:
+            return
+        try:
+            with self.env.cr.savepoint():
+                self.env['nexo.mayorista.presentacion']._refresh_catalog()
+        except NexoError as e:
+            _logger.warning("NexoB2B mayorista (%s): no se pudo releer el catálogo: %s", self.env.company.name, e.kind)
+
+    @api.model
     def _orden(self, orden_id, session_only=False):
         """El detalle de una orden. Con la sesión viene completo; con la clave
         falta la sucursal y el id de cada presentación."""
@@ -273,6 +290,7 @@ class NexoMayoristaService(models.AbstractModel):
                     # Odoo antes de mandar el stock, o se repondría.
                     self.env['sale.order'].with_company(company)._nexo_sync()
                 with self.env.cr.savepoint():
+                    self.with_company(company)._refresh_catalog_if_due()
                     self.env['nexo.mayorista.presentacion'].with_company(company)._push()
             except NexoError as e:
                 _logger.warning("NexoB2B mayorista (%s): no se pudo mandar precio y stock: %s", company.name, e.kind)

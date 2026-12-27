@@ -17,7 +17,7 @@ from odoo import _, api, fields, models, Command
 from odoo.exceptions import AccessError, UserError
 from odoo.tools.binary import BinaryBytes
 
-from odoo.addons.nexo_core.lib.client import NexoClient, NexoError
+from odoo.addons.nexo_core.lib.client import NEXOB2B_PUBLISHABLE_KEY, NEXOB2B_URL, NexoClient, NexoError
 
 _logger = logging.getLogger(__name__)
 
@@ -55,7 +55,8 @@ class NexoB2bService(models.AbstractModel):
     @api.model
     def _config(self):
         ICP = self.env['ir.config_parameter'].sudo()
-        return ICP.get_str('nexo_b2b.url'), ICP.get_str('nexo_b2b.publishable_key')
+        return (ICP.get_str('nexo_b2b.url') or NEXOB2B_URL,
+                ICP.get_str('nexo_b2b.publishable_key') or NEXOB2B_PUBLISHABLE_KEY)
 
     @api.model
     def _connector(self):
@@ -65,8 +66,6 @@ class NexoB2bService(models.AbstractModel):
     @api.model
     def _client(self, token=None):
         url, key = self._config()
-        if not url or not key:
-            raise UserError(_("Falta configurar la URL y la clave publicable de NexoB2B en Ajustes."))
         return NexoClient(url, key, token=token, connector=self._connector(),
                           on_call=self.env['nexo.log']._on_call(SERVICE))
 
@@ -91,18 +90,14 @@ class NexoB2bService(models.AbstractModel):
 
     @api.model
     def get_status(self):
-        url, key = self._config()
         record = self.env['nexo.token']._get(SERVICE)
         token = self.env['nexo.token']._valid_token(SERVICE)
-        if not url or not key:
-            message = _("Sin configurar")
-        elif not token:
+        if not token:
             message = _("Sesión vencida: iniciá sesión de nuevo") if record else _("Sin sesión")
         else:
             who = record.user_name or _("dueño")
             message = _("Conectado como %(comercio)s (%(who)s)", comercio=record.account_name, who=who)
         return {
-            'configured': bool(url and key),
             'connected': bool(token),
             'comercio': record.account_name if token else None,
             'usuario': record.user_name if token else None,

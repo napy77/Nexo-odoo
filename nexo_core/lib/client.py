@@ -96,6 +96,13 @@ def jwt_expiration(token):
         return None
 
 
+# Siempre la misma: no se le pide a nadie. Se puede pisar en modo desarrollador.
+NEXOB2B_URL = 'https://nexob2b.app'
+# Pública por diseño: la web de NexoB2B se la manda a cualquier visitante.
+# Va acá por decisión de German (DEC-029). La clave de API `nxmay_…` nunca.
+NEXOB2B_PUBLISHABLE_KEY = 'pk_24c587d854f556743daa3da2e40980eee96c39adde8def37ad9aed20c2113db0'
+
+
 class NexoClient:
     """Una sesión contra una API de Nexo.
 

@@ -75,7 +75,7 @@ class NexoPosStockQueue(models.Model):
             faltan = {n.get('id') for n in data.get('no_encontrados') or []}
             for row in rows:
                 if row.product_id.nexo_pos_id in faltan:
-                    row.write({'state': 'error', 'message': _("NexoPOS ya no tiene este producto: volvé a vincular")})
+                    row.write({'state': 'error', 'message': service._gone_message()})
                 else:
                     row.write({'state': 'sent', 'sent_at': fields.Datetime.now(), 'message': False})
                     sent += 1

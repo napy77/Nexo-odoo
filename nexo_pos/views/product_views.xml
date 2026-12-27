@@ -18,6 +18,8 @@
         <field name="arch" type="xml">
             <xpath expr="//filter[@name='filter_to_sell']" position="after">
                 <filter name="nexo_pos_linked" string="En NexoPOS" domain="[('nexo_pos_linked', '=', True)]"/>
+                <filter name="nexo_pos_error" string="Con aviso de NexoPOS"
+                        domain="[('product_variant_ids.nexo_pos_error', '!=', False)]"/>
                 <filter name="nexo_pos_missing" string="No está en NexoPOS"
                         domain="[('nexo_pos_linked', '=', False), ('barcode', '!=', False), ('sale_ok', '=', True)]"/>
             </xpath>

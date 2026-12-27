@@ -14,6 +14,7 @@ Contrato leído del código de NexoPOS (backend/src/modules/erp.ts), base
 Importes en centavos enteros. Los productos se identifican por EAN.
 """
 import logging
+from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
@@ -36,6 +37,8 @@ BATCH = 1000          # máximo de /precios y /stock
 ALTA_BATCH = 5000     # máximo de POST /productos
 # Sin respuesta no se sabe si NexoPOS aplicó el ajuste: reintentarlo podría
 # sumarlo dos veces. Se marca y lo resuelve la comparación.
+# Cada cuánto, como mucho, se revisan los vínculos antes de mandar algo.
+LINKS_EVERY = timedelta(hours=1)
 UNCERTAIN = ('timeout', 'network', 'invalid_response')
 
 
@@ -113,6 +116,9 @@ class NexoPosService(models.AbstractModel):
             return {'connected': False, 'message': _("Sin clave")}
         linked = self.env['product.product'].search_count([('nexo_pos_id', '!=', False)])
         modo = _("manda precios y stock") if self._push_enabled() else _("solo lee")
+        avisos = self.env['product.product'].search_count([('nexo_pos_error', '!=', False)])
+        if avisos:
+            modo = _("%(modo)s · %(n)s con aviso", modo=modo, n=avisos)
         return {'connected': True,
                 'message': _("Clave cargada · %(n)s productos vinculados · %(modo)s", n=linked, modo=modo)}
 
@@ -172,23 +178,21 @@ class NexoPosService(models.AbstractModel):
             remotos = self._fetch_products()
         except NexoError as e:
             raise UserError(e.user_message()) from e
-        repetidos = {}
-        for r in remotos:
-            if r.get('ean'):
-                repetidos[r['ean']] = repetidos.get(r['ean'], 0) + 1
-        por_ean = {r['ean']: r for r in remotos if r.get('ean') and repetidos[r['ean']] == 1}
+        perdidos = self._check_links(remotos, notify=False)
+        repetidos, por_ean = self._remote_eans(remotos)
         odoo = self._odoo_by_ean(por_ean)
         vinculados = 0
         for ean, product in odoo.items():
             if product.nexo_pos_id != por_ean[ean]['id']:
                 product.nexo_pos_id = por_ean[ean]['id']
                 # Recién vinculado: el precio de Odoo todavía no se mandó.
-                product.nexo_pos_price_dirty = True
+                product.write({'nexo_pos_price_dirty': True, 'nexo_pos_error': False})
+            product.nexo_pos_ean = ean
             vinculados += 1
         # Vinculados antes que ya no están en NexoPOS.
         sueltos = self.env['product.product'].search([('nexo_pos_id', '!=', False),
                                                       ('nexo_pos_id', 'not in', [r['id'] for r in remotos])])
-        sueltos.write({'nexo_pos_id': False, 'nexo_pos_price_dirty': False})
+        sueltos.write({'nexo_pos_id': False, 'nexo_pos_ean': False, 'nexo_pos_price_dirty': False})
         solo_odoo = self.env['product.product'].search_count([
             ('nexo_pos_id', '=', False), ('sale_ok', '=', True), ('is_storable', '=', True), ('barcode', '!=', False)])
         return {
@@ -197,8 +201,113 @@ class NexoPosService(models.AbstractModel):
             'solo_odoo': solo_odoo,
             'ean_repetido': sorted(e for e, n in repetidos.items() if n > 1),
             'sin_ean': sum(1 for r in remotos if not r.get('ean')),
-            'desvinculados': len(sueltos),
+            'desvinculados': len(sueltos | perdidos.filtered(lambda p: not p.nexo_pos_id)),
         }
+
+    @api.model
+    def _remote_eans(self, remotos):
+        """({ean: cuántos lo tienen}, {ean: producto} solo si es uno)."""
+        repetidos = {}
+        for r in remotos:
+            if r.get('ean'):
+                repetidos[r['ean']] = repetidos.get(r['ean'], 0) + 1
+        return repetidos, {r['ean']: r for r in remotos if r.get('ean') and repetidos[r['ean']] == 1}
+
+    @api.model
+    def _gone_message(self):
+        return _("NexoPOS ya no tiene este producto: volvé a vincular")
+
+    @api.model
+    def _check_links(self, remotos, notify=True):
+        """Revisa que cada `id` guardado siga siendo el mismo producto.
+
+        NexoPOS une productos repetidos, y el `id` del que se unió desaparece.
+        También les saca a las cajas el EAN de la botella: el producto de Odoo
+        que se vinculó por ese EAN quedaba apuntando a la caja, y le mandaría el
+        precio de la botella (CR-0005).
+
+        Si hay un solo producto con ese EAN, se vincula a ese. Si no, avisa.
+        Devuelve los que no se pudieron resolver.
+        """
+        company = self.env.company
+        companias = [False, company.id]
+        if len(self._companies_with_key()) > 1:
+            # Un producto compartido puede ser el vínculo de la otra compañía.
+            companias = [company.id]
+        linked = self.env['product.product'].with_context(active_test=False).search(
+            [('nexo_pos_id', '!=', False), ('company_id', 'in', companias)])
+        por_id = {r['id']: r for r in remotos}
+        repetidos, por_ean = self._remote_eans(remotos)
+        usados = set(linked.mapped('nexo_pos_id'))
+        sin_resolver = linked.browse()
+        for product in linked:
+            remoto = por_id.get(product.nexo_pos_id)
+            # Un producto sin EAN allá es normal (una comida, un artículo propio):
+            # solo es sospechoso si lo tenía, o si ese EAN ahora es de otro.
+            perdio_ean = bool(remoto and not remoto.get('ean') and product.barcode
+                              and (product.nexo_pos_ean or product.barcode in repetidos))
+            if remoto and not perdio_ean:
+                if remoto.get('ean') and product.nexo_pos_ean != remoto['ean']:
+                    product.nexo_pos_ean = remoto['ean']
+                continue
+            nuevo = por_ean.get(product.barcode) if product.barcode else None
+            if nuevo and nuevo['id'] not in usados:
+                _logger.info("NexoPOS: el producto %s pasó del id %s al %s", product.id, product.nexo_pos_id, nuevo['id'])
+                usados.add(nuevo['id'])
+                # Vincular solo no manda el precio: si es distinto, lo decide
+                # una persona. Lo que ya estaba por salir, sale.
+                aviso, precio = False, self._sale_price(product)
+                if not product.nexo_pos_price_dirty and centavos(precio) != (nuevo.get('precio_centavos') or 0):
+                    moneda = company.currency_id
+                    aviso = _("El precio no es el mismo: %(odoo)s en Odoo y %(nexo)s en NexoPOS. No se mandó",
+                              odoo=moneda.format(precio), nexo=moneda.format((nuevo.get('precio_centavos') or 0) / 100))
+                product.write({'nexo_pos_id': nuevo['id'], 'nexo_pos_ean': nuevo['ean'], 'nexo_pos_error': aviso})
+                if aviso and notify:
+                    self._notify_link(product, _("NexoPOS le cambió el id y Odoo lo volvió a vincular. %s. Para mandar "
+                                                 "el de Odoo, editá el precio del producto.", aviso))
+                if not remoto:
+                    # NexoPOS contestó que no lo encontró: seguro que no se aplicó.
+                    self.env['nexo.pos.stock.queue'].search([
+                        ('company_id', '=', company.id), ('product_id', '=', product.id), ('state', '=', 'error'),
+                        ('message', '=', self._gone_message())]).write({'state': 'pending', 'message': False})
+                continue
+            sin_resolver |= product
+            if remoto:
+                aviso = _("En NexoPOS este producto ya no tiene el código %s: puede ser otra presentación. "
+                          "Se desvinculó", product.barcode)
+                product.write({'nexo_pos_id': False, 'nexo_pos_ean': False, 'nexo_pos_price_dirty': False})
+            else:
+                aviso = self._gone_message()
+            if product.nexo_pos_error != aviso:
+                product.nexo_pos_error = aviso
+                if notify:
+                    self._notify_link(product, _(
+                        "%s. Hasta resolverlo, su precio y su stock no llegan a NexoPOS. "
+                        "Ajustes → NexoPOS → «Vincular productos».", aviso))
+        self.env['ir.config_parameter'].sudo().set_str(
+            f'nexo_pos.links_at.{company.id}', fields.Datetime.to_string(fields.Datetime.now()))
+        return sin_resolver
+
+    @api.model
+    def _notify_link(self, product, note):
+        """Actividad para quien cargó la clave: el cron corre como OdooBot."""
+        user = self.env['nexo.token']._get(SERVICE).create_uid or self.env.user
+        product.product_tmpl_id.activity_schedule(
+            'mail.mail_activity_data_todo', user_id=user.id, summary=_("Revisá el vínculo con NexoPOS"),
+            note=note)
+
+    @api.model
+    def _check_links_if_due(self):
+        """Antes de mandar, si hay algo para mandar y pasó más de una hora."""
+        company = self.env.company
+        if not self.env['product.product'].search_count(
+                [('nexo_pos_id', '!=', False), ('nexo_pos_price_dirty', '=', True)], limit=1) and \
+                not self.env['nexo.pos.stock.queue'].search_count(
+                [('state', '=', 'pending'), ('company_id', '=', company.id)], limit=1):
+            return
+        last = self.env['ir.config_parameter'].sudo().get_str(f'nexo_pos.links_at.{company.id}')
+        if not last or fields.Datetime.now() - fields.Datetime.to_datetime(last) >= LINKS_EVERY:
+            self._check_links(self._fetch_products())
 
     @api.model
     def _sale_price(self, product):
@@ -308,6 +417,7 @@ class NexoPosService(models.AbstractModel):
                 'is_storable': True,
                 'sale_ok': not r.get('es_insumo'),
                 'nexo_pos_id': r['id'],
+                'nexo_pos_ean': ean,
                 'taxes_id': [(6, 0, taxes.ids)],
                 'company_id': False,
             }
@@ -373,7 +483,7 @@ class NexoPosService(models.AbstractModel):
             for p in batch - ok:
                 _logger.info("NexoPOS no encontró el producto %s al mandar el precio", p.nexo_pos_id)
             (batch - ok).write({'nexo_pos_price_dirty': False,
-                                'nexo_pos_error': _("NexoPOS ya no tiene este producto: volvé a vincular")})
+                                'nexo_pos_error': self._gone_message()})
             sent += len(ok)
         return sent
 
@@ -394,6 +504,7 @@ class NexoPosService(models.AbstractModel):
                 continue
             try:
                 with self.env.cr.savepoint():
+                    self.with_company(company)._check_links_if_due()
                     self.with_company(company).push_prices()
                     self.env['nexo.pos.stock.queue'].with_company(company)._send_pending()
             except NexoError as e:

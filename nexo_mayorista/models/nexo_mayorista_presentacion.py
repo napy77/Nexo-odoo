@@ -188,17 +188,24 @@ class NexoMayoristaPresentacion(models.Model):
         service = self.env['nexo.mayorista.service']
         service._check_user()
         try:
-            listings, completo = service._fetch_catalog()
+            self._refresh_catalog()
         except NexoError as e:
             raise UserError(e.user_message()) from e
-        company = self.env.company
-        vistos = self._store_listings(listings)
-        if completo:
-            self.search([('company_id', '=', company.id), ('mp_id', 'not in', list(vistos))]).write({'en_catalogo': False})
-        self.search([('company_id', '=', company.id), ('en_catalogo', '=', True),
+        self.search([('company_id', '=', self.env.company.id), ('en_catalogo', '=', True),
                      ('state', '=', 'sin_producto')])._propose()
         action = self.env['ir.actions.act_window']._for_xml_id('nexo_mayorista.nexo_mayorista_presentacion_action')
         return {**action, 'target': 'main'}
+
+    @api.model
+    def _refresh_catalog(self):
+        """Actualiza lo leído de NexoB2B, sin proponer vínculos."""
+        service = self.env['nexo.mayorista.service']
+        listings, completo = service._fetch_catalog()
+        vistos = self._store_listings(listings)
+        if completo:
+            self.search([('company_id', '=', self.env.company.id), ('mp_id', 'not in', list(vistos))]).write(
+                {'en_catalogo': False})
+        service._set('catalogo_at', fields.Datetime.to_string(fields.Datetime.now()))
 
     @api.model
     def _store_listings(self, listings):
@@ -225,11 +232,49 @@ class NexoMayoristaPresentacion(models.Model):
                 }
                 record = actuales.get(p['mp_id'])
                 if record:
+                    antes = record.factor_nexo
                     record.write(vals)
+                    if abs(antes - record.factor_nexo) > 1e-6:
+                        record._factor_changed(antes)
                 else:
                     actuales[p['mp_id']] = self.create({
                         **vals, 'mp_id': p['mp_id'], 'company_id': company.id, 'factor': vals['factor_nexo'] or 1.0})
         return vistos
+
+    def _factor_changed(self, antes):
+        """NexoB2B corrigió cuántas unidades trae. Con el vínculo viejo, una caja
+        que pasó de 1 a 6 seguiría saliendo a precio de botella: se frena el
+        envío hasta que alguien lo confirme (CR-0005)."""
+        self.ensure_one()
+        ahora = self.factor_nexo
+        # El producto de Odoo es esa caja, o las unidades salieron del empaque
+        # de Odoo: no dependen de NexoB2B.
+        propio = self.match_by == 'ean_propio' or (self.match_by == 'sku' and self.factor == 1)
+        if propio or abs(self.factor - ahora) < 1e-6:
+            return
+        vals = {}
+        if abs(self.factor - antes) < 1e-6:
+            vals['factor'] = ahora
+        frenar = self.state == 'vinculado'
+        if frenar:
+            vals.update(state='propuesto', error=_(
+                "NexoB2B cambió las unidades de %(antes)g a %(ahora)g: revisalas y volvé a confirmar",
+                antes=antes, ahora=ahora))
+        if vals:
+            self.write(vals)
+        if frenar and self.product_id:
+            self.product_id.product_tmpl_id.activity_schedule(
+                'mail.mail_activity_data_todo', user_id=self._notify_user().id,
+                summary=_("Cambiaron las unidades en NexoB2B: %s", self.presentacion or self.name),
+                note=_("Pasaron de %(antes)g a %(ahora)g. Odoo dejó de mandar su precio y su stock: revisalo en "
+                       "Ventas → Productos → Presentaciones en NexoB2B y confirmá el vínculo.", antes=antes, ahora=ahora))
+
+    def _notify_user(self):
+        """Quien trajo la presentación o, si la trajo el cron, quien conectó."""
+        self.ensure_one()
+        if self.create_uid and self.create_uid != self.env.ref('base.user_root'):
+            return self.create_uid
+        return self.env['nexo.token']._get(SESSION).create_uid or self.env.user
 
     @api.model
     def _aprobacion(self, listing):
@@ -257,7 +302,7 @@ class NexoMayoristaPresentacion(models.Model):
                 continue
             for product in records.product_id:
                 product.product_tmpl_id.activity_schedule(
-                    'mail.mail_activity_data_todo', user_id=records[0].create_uid.id,
+                    'mail.mail_activity_data_todo', user_id=records[0]._notify_user().id,
                     summary=_("NexoB2B aprobó el producto") if estado == 'aprobado' else _("NexoB2B rechazó el producto"),
                     note=_("Ya lo ven los comercios.") if estado == 'aprobado'
                     else _("No lo ven los comercios. NexoB2B no informa el motivo: consultalo con ellos."))
@@ -431,6 +476,7 @@ class NexoMayoristaPresentacion(models.Model):
         service._check_user()
         if not service._push_enabled():
             raise UserError(_("Odoo está en «solo lee». Prendé «Mandar precio y stock a NexoB2B» en Ajustes."))
+        service._refresh_catalog_if_due(force=True)
         try:
             sent = self.env['nexo.mayorista.presentacion']._push()
         except NexoError as e:

@@ -278,9 +278,11 @@ class PurchaseOrder(models.Model):
                 line.price_unit = precio
 
     def _nexo_refresh_prices(self):
-        """Relee de NexoB2B el precio de cada presentación antes de enviar, para
-        que el comprador vea el precio actual y no el de cuando armó el borrador.
-        NexoB2B lo vuelve a calcular al crear la orden; esto solo lo adelanta.
+        """Relee de NexoB2B el precio y las unidades de cada presentación antes
+        de enviar, para que el comprador vea lo actual y no lo de cuando armó el
+        borrador. El precio NexoB2B lo vuelve a calcular al crear la orden. Las
+        unidades no: si la caja pasó de 1 a 6 y la línea no se corrige, al
+        recibirla entraría 1 botella (CR-0005).
 
         Devuelve (cambios, avisos), dos listas de textos. Si NexoB2B no
         responde, no bloquea: se envía con el último precio conocido."""
@@ -296,7 +298,7 @@ class PurchaseOrder(models.Model):
             except NexoError as e:
                 if e.kind == 'auth':
                     raise UserError(e.user_message()) from e
-                avisos.append(_("No se pudo releer el precio en NexoB2B (%s): se usa el último conocido.",
+                avisos.append(_("No se pudo releer NexoB2B (%s): se usan el precio y las unidades conocidos.",
                                 e.user_message()))
                 break
             mayorista = next((m for m in (producto or {}).get('mayoristas') or []
@@ -312,6 +314,9 @@ class PurchaseOrder(models.Model):
                     avisos.append(_("%s ya no figura en NexoB2B para este mayorista: NexoB2B puede rechazar el pedido.",
                                     nombre))
                     continue
+                cambio = line._nexo_fix_uom(seller, pr)
+                if cambio:
+                    cambios.append(f"{nombre}: {cambio}")
                 precio = _num(pr['precio'])
                 if seller.price != precio:
                     seller.price = precio
@@ -321,7 +326,7 @@ class PurchaseOrder(models.Model):
                                      ahora=self.currency_id.format(precio)))
                     line.price_unit = precio
         if cambios:
-            self.message_post(body=_("Precios actualizados desde NexoB2B antes de enviar: %s", "; ".join(cambios)),
+            self.message_post(body=_("Actualizado desde NexoB2B antes de enviar: %s", "; ".join(cambios)),
                               subtype_xmlid='mail.mt_note')
         return cambios, avisos
 
@@ -468,6 +473,23 @@ class PurchaseOrderLine(models.Model):
         if self.nexo_seller_id:
             self.uom_id = self.nexo_seller_id.uom_id
             self.price_unit = self.nexo_seller_id.price
+
+    def _nexo_fix_uom(self, seller, pr):
+        """Deja la presentación y la línea con las unidades de hoy en NexoB2B.
+        La cantidad no cambia: son las mismas cajas. Devuelve el texto del
+        cambio de la línea, o None."""
+        self.ensure_one()
+        factor = float(pr.get('factor') or 1)
+        if seller.nexo_factor != factor:
+            uom = self.env['nexo.b2b.service']._uom_for_factor(self.product_id.product_tmpl_id.uom_id, factor)
+            seller.write({'nexo_factor': factor, 'uom_id': uom.id})
+        if self.uom_id == seller.uom_id:
+            return None
+        antes = self.uom_id
+        # Primero queda fija la presentación: por unidad ya no se la encontraría.
+        self.nexo_seller_id = seller
+        self.uom_id = seller.uom_id
+        return _("la unidad pasa de «%(antes)s» a «%(ahora)s»", antes=antes.name, ahora=self.uom_id.name)
 
     def _nexo_candidates(self):
         self.ensure_one()

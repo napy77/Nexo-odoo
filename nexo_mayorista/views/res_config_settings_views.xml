@@ -9,16 +9,17 @@
             <xpath expr="//form" position="inside">
                 <app data-string="Mayorista NexoB2B" string="Mayorista NexoB2B" name="nexo_mayorista" groups="base.group_system">
                     <block title="Conexión" name="nexo_mayorista_connection">
-                        <setting id="nexo_mayorista_server" string="Servidor"
+                        <field name="nexo_mayorista_show_server" invisible="1"/>
+                        <setting id="nexo_mayorista_server" string="Servidor" invisible="not nexo_mayorista_show_server"
                                  help="Dirección de la API de NexoB2B y clave publicable. Vacíos, se usan los del conector del comercio, si está instalado.">
                             <div class="content-group">
                                 <div class="row mt8">
                                     <label for="nexo_mayorista_url" class="col-lg-4 o_light_label"/>
-                                    <field name="nexo_mayorista_url" placeholder="https://…"/>
+                                    <field name="nexo_mayorista_url" placeholder="https://nexob2b.app"/>
                                 </div>
                                 <div class="row">
                                     <label for="nexo_mayorista_publishable_key" class="col-lg-4 o_light_label"/>
-                                    <field name="nexo_mayorista_publishable_key" password="True"/>
+                                    <field name="nexo_mayorista_publishable_key"/>
                                 </div>
                             </div>
                         </setting>
@@ -31,7 +32,7 @@
                             </div>
                         </setting>
                         <setting id="nexo_mayorista_key" string="2. Clave de API"
-                                 help="Para mandar precio y stock. No vence. Se genera en el portal del mayorista, en «API».">
+                                 help="Para mandar precio y stock. Es propia de cada mayorista: generala en nexob2b.app, con tu usuario, en «API», y pegala acá. Empieza con nxmay_ y no vence.">
                             <field name="nexo_mayorista_key_status" readonly="1"/>
                             <div class="mt8">
                                 <button name="action_nexo_mayorista_key" type="object" string="Cargar clave" class="btn-primary"/>

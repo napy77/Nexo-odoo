@@ -8,6 +8,8 @@ class ProductProduct(models.Model):
     _inherit = 'product.product'
 
     nexo_pos_id = fields.Char('Id en NexoPOS', copy=False, index='btree_not_null', readonly=True)
+    nexo_pos_ean = fields.Char('EAN en NexoPOS', copy=False, readonly=True,
+                               help="El que tenía al vincular. Si NexoPOS se lo saca, era otro formato (CR-0005).")
     nexo_pos_price_dirty = fields.Boolean('Precio sin mandar a NexoPOS', copy=False)
     nexo_pos_sync_at = fields.Datetime('Último precio mandado a NexoPOS', copy=False, readonly=True)
     nexo_pos_error = fields.Char('Aviso de NexoPOS', copy=False, readonly=True)

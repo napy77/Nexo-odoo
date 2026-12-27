@@ -1,6 +1,6 @@
 {
     'name': 'Nexo · NexoPOS y NexoTienda',
-    'version': '20.0.1.0.0',
+    'version': '20.0.1.1.0',
     'summary': 'Precios y stock de Odoo en NexoPOS, que es la base de NexoTienda',
     'category': 'Inventory/Inventory',
     'author': 'Linware',

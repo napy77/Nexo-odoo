@@ -39,6 +39,6 @@ Los cambios de JS se ven recién al reiniciar ese Odoo: el paquete de assets no 
 2. `sudo systemctl restart odoo`
 3. En la base de prueba: Aplicaciones → Actualizar lista → instalar **Nexo · NexoB2B** (instala `nexo_core` también).
 4. Ajustes → Inventario → activar **Unidades de medida y empaques**.
-5. Ajustes → NexoB2B → URL y clave publicable → **Iniciar sesión** → **Probar conexión**.
+5. Ajustes → NexoB2B → **Iniciar sesión** → **Probar conexión**.
 
 **Nunca en una base real de un comercio** mientras esté en desarrollo.

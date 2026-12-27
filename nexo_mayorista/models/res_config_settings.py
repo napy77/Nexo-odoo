@@ -9,6 +9,7 @@ class ResConfigSettings(models.TransientModel):
     nexo_mayorista_url = fields.Char('URL de la API de NexoB2B', config_parameter='nexo_mayorista.url')
     nexo_mayorista_publishable_key = fields.Char('Clave publicable de NexoB2B',
                                                  config_parameter='nexo_mayorista.publishable_key')
+    nexo_mayorista_show_server = fields.Boolean(compute='_compute_nexo_mayorista_show_server')
     nexo_mayorista_session_status = fields.Char('Sesión del mayorista', compute='_compute_nexo_mayorista_status')
     nexo_mayorista_key_status = fields.Char('Clave del mayorista', compute='_compute_nexo_mayorista_status')
     nexo_mayorista_push = fields.Boolean('Mandar precio y stock a NexoB2B', compute='_compute_nexo_mayorista_push',
@@ -23,6 +24,11 @@ class ResConfigSettings(models.TransientModel):
         compute='_compute_nexo_mayorista_pricelist_id', store=True, readonly=False)
     nexo_mayorista_margen = fields.Integer('Margen de stock', compute='_compute_nexo_mayorista_margen',
                                            store=True, readonly=False)
+
+    @api.depends_context('uid')
+    def _compute_nexo_mayorista_show_server(self):
+        """El servidor es siempre el nuestro: se muestra solo en modo desarrollador."""
+        self.nexo_mayorista_show_server = self.env.user.has_group('base.group_no_one')
 
     @api.depends('company_id')
     def _compute_nexo_mayorista_status(self):

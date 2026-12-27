@@ -7,7 +7,7 @@ Verificado contra el **código** de NexoB2B (`/Users/german/Claude/Projects/nexo
 |---|---|
 | `X-Nexo-Connector` | `odoo/<versión del módulo nexo_b2b>`, ej. `odoo/20.0.1.0.0` |
 | `X-Request-Id` | uuid4 hex, distinto en cada llamada (se guarda en `nexo.log`) |
-| `x-publishable-api-key` | clave publicable de Medusa (Ajustes) |
+| `x-publishable-api-key` | clave publicable de NexoB2B, incluida en `nexo_core` (DEC-029) |
 | `Authorization` | `Bearer <token>` en las llamadas autenticadas |
 
 PENDIENTE DE VALIDAR: si NexoB2B registra `X-Request-Id` de su lado.

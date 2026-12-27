@@ -168,7 +168,7 @@ class SaleOrder(models.Model):
                 'require_signature': False,
             })
             so._nexo_fill()
-            so._nexo_activity(_("Orden nueva de NexoB2B"), _("%(c)s, por %(t)s", c=partner.name, t=so.nexo_orden_total))
+            so._nexo_activity(_("Orden nueva de NexoB2B"), _("%(c)s, por %(t)s", c=partner.name, t=so.currency_id.format(so.nexo_orden_total)))
         else:
             cambio = so.nexo_orden_firma != firma
             so.write({**vals, **(contenido if cambio else {})})
