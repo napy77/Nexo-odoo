@@ -186,3 +186,15 @@ Origen: brief de nexo-ecosystem (30/10/2026) y respuesta con las decisiones de G
 - **Cada presentación sale con SKU** (la referencia interna, con `-X12` para una caja), para que el envío de precio y stock no la confunda.
 - **Sin precio no se publica.**
 - **El código `NXB-…` no se copia al `barcode`.** El producto es del mayorista y el vínculo va por el id de la presentación.
+
+## DEC-029 — La dirección y la clave publicable de NexoB2B van en el módulo (pedido de German, 26/12/2026)
+- **No se le piden a nadie**: el servidor es nuestro y son siempre las mismas. Están en `nexo_core/lib/client.py`; en modo desarrollador se pueden pisar desde Ajustes.
+- **Es la única clave que va en git.** No es secreta: la web de NexoB2B se la manda a cualquier visitante. La clave de API del mayorista y las contraseñas siguen sin ir nunca.
+- **Si NexoB2B la cambia, hay que actualizar el módulo** en todos los Odoo.
+
+## DEC-030 — Un vínculo se revisa antes de mandar, y un factor corregido lo confirma una persona (CR-0005, 27/12/2026)
+- **NexoPOS puede borrar un `id` o sacarle el EAN a una caja.** Odoo revisa los vínculos en la comparación diaria y antes de mandar, a lo sumo una vez por hora. Vuelve a vincular solo si hay un único producto con ese EAN, y nunca manda un precio por haber vinculado: si es distinto, avisa.
+- **Se guarda el EAN que tenía al vincular** (`nexo_pos_ean`), para distinguir la caja que lo perdió de un producto que nunca tuvo.
+- **Mayorista:** si NexoB2B cambia el factor, se frena el envío de esa presentación hasta que alguien la confirme. Se prefiere un precio viejo a una caja a precio de botella.
+- **Comercio:** el factor se corrige solo al enviar el pedido, porque el comprador lo ve antes de confirmar.
+- **En un comercio con Odoo no se desarma en NexoPOS:** Odoo tiene un solo producto en unidades y no se entera.

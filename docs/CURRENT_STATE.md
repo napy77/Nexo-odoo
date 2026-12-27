@@ -1,6 +1,6 @@
 # Estado actual — Nexo-odoo (rama 20.0)
 
-Actualizado al 25/12/2026. Se lee al empezar cada tarea y se actualiza al terminarla.
+Actualizado al 27/12/2026. Se lee al empezar cada tarea y se actualiza al terminarla.
 
 ## Resumen
 | Tema | Estado |
@@ -48,6 +48,16 @@ Actualizado al 25/12/2026. Se lee al empezar cada tarea y se actualiza al termin
 - Una base con `l10n_ar`, que es donde aparecen los impuestos reales.
 - La descarga del diagnóstico desde la interfaz.
 
+## CR-0005: formatos y factores (27/12/2026)
+**IMPLEMENTADO, con tests simulados** (DEC-030). Respuesta en `PARA-NEXO-ECOSYSTEM_de-NEXO-ODOO_respuesta-cr-0005.md`.
+- `nexo_pos`: detecta `id` borrados y cajas que perdieron el EAN; vuelve a vincular o avisa.
+- `nexo_b2b`: relee el factor antes de enviar un pedido y corrige la unidad.
+- `nexo_mayorista`: frena el envío de una presentación si cambió su factor. Necesita la sesión vigente.
+- **Tests:** `nexo_core` y `nexo_b2b` 49, `nexo_mayorista` 58, `nexo_pos` y `nexo_tienda` 44, `nexo_clubpay` 42, 0 fallas. No correr dos suites a la vez en `nexo_test_ci`: se bloquean entre ellas.
+- **Jure real:** el jugo Minerva y la sal Dos Anclas apuntan a `id` que NexoPOS borró. El 27/12 a las 21:56 UTC se reinició el servicio principal con este código: los dos quedaron vinculados al `id` nuevo, sin mandar nada, y todas las tareas corren sin fallas.
+- **Precios de Jure en `nexo_test_ci`, corregidos el 27/12:** los 9 productos vinculados estaban sin IVA y la compañía tiene «impuestos incluidos». Quedaron con el precio de NexoPOS, con IVA, sin mandar nada. **Ojo:** si se cambia ese ajuste de la compañía, los precios vuelven a quedar mal.
+- **Factor real:** el 27/12 NexoB2B ya informa 6 para la CAJA de Las Perdices (antes, 1). Odoo lo leyó solo. **Sin probar** con un vínculo confirmado: en Truglio no hay ninguno.
+
 ## Mayorista en NexoB2B, etapa 1 (`nexo_mayorista`, 25/12/2026)
 **IMPLEMENTADO, probado solo con NexoB2B simulado** (22 tests, y a mano en el navegador contra un simulador HTTP):
 - Ajustes → Mayorista NexoB2B: sesión, clave de API (se comprueba que sea del mismo mayorista), depósito, margen, lista de precios y «Mandar precio y stock», que viene **apagado**.
@@ -82,6 +92,12 @@ Actualizado al 25/12/2026. Se lee al empezar cada tarea y se actualiza al termin
 **No se probó:** nada contra la API real; la foto, solo en tests.
 
 **Límites:** NexoB2B no informa por qué rechaza. Un código de barras rechazado no se puede volver a proponer: contesta un error sin explicación. Un producto sin código recibe uno `NXB-…` que Odoo no copia al producto. Cambiar el nombre o la foto después no se manda. Los productos se publican de a uno.
+
+## Prueba real del mayorista (preparada el 25/12/2026, PENDIENTE)
+- El Odoo principal del servidor ahora sí corre las tareas de Nexo en `nexo_test_ci` (NexoPOS, NexoTienda y ClubPay, sin fallas). Lo escrito más abajo sobre las fallas del 23/11 quedó viejo.
+- Ese servicio seguía con el código anterior a las etapas 2 y 3, y la tarea de órdenes del mayorista llevaba 56 fallas. German aprobó reiniciarlo: desde el 26/12 a las 02:21 UTC la tarea corre sin fallas. **Cada vez que cambia el código en `/opt/nexo-odoo` hay que reiniciar `odoo`**; reinicia también las otras bases.
+- La dirección y la clave publicable de NexoB2B ya no se piden: van en `nexo_core` (DEC-029). 101 tests de `nexo_core`, `nexo_b2b` y `nexo_mayorista`, 0 fallas.
+- El Odoo de prueba con túnel (8085) va con las tareas apagadas, para que no las corran dos a la vez.
 
 ## NexoPOS: precios y stock (`nexo_pos`, 23/11/2026)
 **Pasos reales hechos por German** (23/11/2026, 22:43–22:44): aceptar, listo y entregado de P-0962559F desde Odoo. NexoPOS contestó 200 a los tres (registro `nexo.log`) y el pedido quedó entregado.
@@ -290,6 +306,7 @@ Lo mismo que hace NexoPOS con su cuenta corriente, sobre el saldo a cobrar de Co
 - **Prueba con ClubPay real:** cuando ClubPay avise que desplegó. Usa la clave de Jure en `nexo_test_ci` y tiene cinco pasos; el quinto es invitar como `ODOO-…` a alguien que ya tiene una `CLI-` y ver el 409. Toca datos reales de ClubPay, así que la hace German.
 
 ## Capturas para las webs de NexoPOS, NexoB2B y ClubPay (24/11/2026)
+- **Mayorista (26/12/2026):** 9 capturas en `capturas/mayorista/`, sacadas en una base aparte («Distribuidora Demo») con NexoB2B simulado. La base ya se borró.
 - En `capturas/` (fuera de git por ahora), 2880×1800, sacadas en `nexo_test_ci` con nombre de demo («Almacén Demo», clientes de ejemplo). La base volvió a Jure Hnos SRL y el simulador de ClubPay quedó apagado.
 - Al sacarlas, varias columnas de `nexo_clubpay` salían en inglés («Origin», «State», «Channel»…): ahora tienen etiqueta en español.
 - Quedan en la base de prueba los pedidos, facturas y clientes de demo (S00425 a S00427, «Pedro Gómez», «Ana Torres») y el usuario «demo.capturas» archivado.
@@ -323,7 +340,7 @@ Lo mismo que hace NexoPOS con su cuenta corriente, sobre el saldo a cobrar de Co
 - Recibir la mercadería con Inventario: se instaló, pero no se validó una recepción.
 
 ## Qué hace el código (desafío 1)
-- **Ajustes → NexoB2B:** URL, clave publicable, estado de la sesión, «Iniciar sesión», «Probar conexión», «Cerrar sesión», mapeos y registro.
+- **Ajustes → NexoB2B:** estado de la sesión, «Iniciar sesión», «Probar conexión», «Cerrar sesión», mapeos y registro.
 - **Login:** la contraseña viaja una sola vez al servidor de Odoo y de ahí a NexoB2B. No se guarda, no se registra y la pantalla la borra. Solo se guarda el token con su vencimiento, en `nexo.token` (solo administradores). Si el usuario es del equipo y no tiene `comprar`, la sesión se rechaza con un mensaje claro.
 - **Compras → Pedidos → Catálogo NexoB2B**, igual que el portal del comercio en NexoB2B (`storefront/…/comercio/productos/page.tsx`):
   - Búsqueda por texto, marca o EAN, con pausa de 400 ms y descarte de respuestas viejas.
